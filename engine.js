@@ -39,7 +39,7 @@ function log(s,x){
 }
 function draw(s,i){let p=s.p[i];if(!p.draw.length){s.win=1-i;log(s,who(s,i)+'の山札切れ。');}else p.hand.push(p.draw.shift());}
 function turnStart(s){const p=s.p[s.cur];p.max=Math.min(10,p.max+1);p.mana=p.max;p.board.forEach(x=>x.ready=true);if(s.t)draw(s,s.cur);}
-function end(s){if(s.win!==null||s.pending.length)return false;if(s.trial==='reclaim'&&s.cur===0){s.win=1;log(s,'課題：体力を5まで回復できませんでした。');return true;}if(s.trial&&s.cur===0&&s.t>=9){s.win=1;log(s,'課題：次の自ターン終了までに決着できませんでした。');return true;}s.p[s.cur].board.forEach(x=>x.buff=0);s.cur=1-s.cur;s.t++;turnStart(s);return true;}
+function end(s){if(s.win!==null||s.pending.length)return false;if(s.trial==='spend'&&s.cur===0){s.win=1;log(s,'課題B：このターン中に敵リーダーを倒せませんでした。');return true;}if(s.trial==='reclaim'&&s.cur===0){s.win=1;log(s,'課題：体力を5まで回復できませんでした。');return true;}if(s.trial&&s.cur===0&&s.t>=9){s.win=1;log(s,'課題：次の自ターン終了までに決着できませんでした。');return true;}s.p[s.cur].board.forEach(x=>x.buff=0);s.cur=1-s.cur;s.t++;turnStart(s);return true;}
 function dead(s){ for(let i=0;i<2;i++){let p=s.p[i];for(const u of p.board)if(u.hp<=0&&C[u.id].mark)s.pending.push({i,mark:C[u.id].mark,name:C[u.id].name});p.board=p.board.filter(x=>x.hp>0);}}
 function challenge(mode="save"){
  const s=create(starter('灰の炉'),starter('月の鐘楼'),1,()=>.9);
@@ -47,16 +47,19 @@ function challenge(mode="save"){
  Object.assign(s.p[0],{hp:9,hand:[2,8],draw:[9,4,5],mana:2,max:4,echo:'F',coin:false,board:[{id:1,uid:1,hp:1,ready:true,buff:0}]});
  Object.assign(s.p[1],{hp:4,hand:[15,12],draw:[19,18,11],mana:0,max:4,echo:'',coin:false,board:[{id:12,uid:2,hp:1,ready:false,buff:0}]});
  if(mode==='spend'){
-   s.p[0].board.push({id:1,uid:3,hp:1,ready:true,buff:0});
-   s.p[0].hand=[2];s.p[0].draw=[5,2,9];
-   s.p[1].hp=2;s.uid=3;
+   const unit=(id,uid,hp,ready=false)=>({id,uid,hp,ready,buff:0});
+   s.uid=7;
+   Object.assign(s.p[0],{hand:[2,7,15],mana:5,max:5,
+     board:[unit(0,1,1,true),unit(3,2,1,true),unit(12,3,3,true)]});
+   Object.assign(s.p[1],{hp:5,hand:[],board:[unit(12,4,1),unit(12,5,2),unit(16,6,2),unit(14,7,1)]});
  }
  if(mode==='reclaim'){
    Object.assign(s.p[0],{hp:1,hand:[13,6],draw:[10,16,18],mana:5,max:5,echo:'B',board:[{id:1,uid:1,hp:1,ready:true,buff:0}]});
    Object.assign(s.p[1],{hp:20,hand:[],board:[{id:1,uid:2,hp:1,ready:false,buff:0}]});
  }
  s.trial=mode;
- s.log=['課題「'+(mode==='spend'?'火を切るとき':'火を残すとき')+'」：次の自ターン終了までに敵の体力'+s.p[1].hp+'を削り切る。敵の次の手は、火の粉→門番。'];
+ s.log=['課題「火を残すとき」：次の自ターン終了までに敵の体力'+s.p[1].hp+'を削り切る。敵の次の手は、火の粉→門番。'];
+ if(mode==='spend')s.log=['課題B：このターン中に、敵リーダーの体力5を削り切る。'];
  if(mode==='reclaim')s.log=['課題C：このターン中に、あなたの体力を1から5まで回復する。'];
  return s;
 }
