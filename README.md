@@ -9,3 +9,5 @@
 - アグロ「灰の炉」、ミッドレンジ「月の鐘楼」、コントロール「葬鐘の回廊」。オンライン対戦は未実装です。旧版の同じ端末での2人モードは通常画面から外し、ローカルのみの回帰テストに残しました。
 
 開発用: `python build.py v0.12`。ポートレートは `art/00.jpg` から `art/19.jpg`。成果物は `dist/`。
+
+ブラウザ回帰テスト: Playwright を開発環境に用意し、`node browser-test.cjs`。既に導入済みの Chromium を使う場合は `BROWSER_EXECUTABLE` にその実行ファイルを指定できます。画像がそろう前だけ、ビルドに `--allow-missing-art`、テストに `ALLOW_MISSING_ART=1` を指定してください。実機の iPhone ではなく、Chromium のタッチ入力で検証しています。

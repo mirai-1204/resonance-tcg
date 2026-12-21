@@ -36,7 +36,20 @@ function drawOpening(){
  el('keep').textContent=selected.size?'選んだ'+selected.size+'枚を交換して開始':'交換せずに開始';
 }
 function preset(n){deckCount.fill(0);for(const x of starter(n))deckCount[x]++;deckView();}
-function btn(text,fn,cls){const b=document.createElement('button');b.type='button';b.textContent=text;if(cls)b.className=cls;b.addEventListener('click',fn);return b;}
+function btn(text,fn,cls){
+ const b=document.createElement('button');b.type='button';b.textContent=text;if(cls)b.className=cls;
+ let touch=null, recentTouch=0;
+ b.addEventListener('pointerdown',e=>{recentTouch=0;if(e.pointerType==='touch')touch={id:e.pointerId,x:e.clientX,y:e.clientY};});
+ b.addEventListener('pointercancel',()=>{touch=null;});
+ b.addEventListener('pointerup',e=>{
+  if(e.pointerType!=='touch'||touch?.id!==e.pointerId)return;
+  const still=Math.hypot(e.clientX-touch.x,e.clientY-touch.y)<7;touch=null;
+  if(!still||pointer?.started||b.disabled)return;
+  recentTouch=Date.now();fn(e);
+ });
+ b.addEventListener('click',e=>{if(e.detail===0||Date.now()-recentTouch>400)fn(e);});
+ return b;
+}
 function showShare(s){el('shareStatus').textContent=s;}
 el('makeCode').addEventListener('click',()=>{
  const c=codeDeck(deckCount);
@@ -200,7 +213,7 @@ function drawView(){
   const card=mkCard(id,e=>chooseSource(source,e),'',select?.kind==='play'&&select.id===index,playable), offset=index-(p.hand.length-1)/2;
   card.classList.add('hand-card');
   const span=offset/Math.max(1,(p.hand.length-1)/2);
-  card.style.setProperty?.('--fan-fraction',String(.5+span*Math.min(.5,.065*(p.hand.length-1))));
+  card.style.setProperty?.('--fan-fraction',String(.5+span*Math.min(.5,.18*(p.hand.length-1))));
   card.style.setProperty?.('--fan-drop',(12*span*span)+'px');
   card.style.setProperty?.('--angle',(span*9)+'deg');
   card.style.setProperty?.('--layer',String(index+1));
@@ -262,9 +275,10 @@ function pump(){
 }
 document.querySelectorAll('[data-starter]').forEach(x=>x.addEventListener('click',()=>preset(x.dataset.starter)));
 el('editor').addEventListener('change',()=>{deckCount=decks[Number(el('editor').value)];showShare('');deckView();});
+function collapseSetup(){if(el('setup'))el('setup').open=false;document.body?.classList.add('match-open');}
 function newGame(local){
  const me=expand(decks[0]),other=local?expand(decks[1]):starter(el('opponent').value);
- if(me.length!==20||other.length!==20)return;
+ if(me.length!==20||other.length!==20)return;collapseSetup();
  clearPointer();select=null;generation++;selected.clear();scene=create(me,other,Number(el('first').value));scene.local=local;initReview();concealNote();
  el('builder').open=false;el('game').hidden=true;el('handoff').hidden=true;handoffTo=null;viewer=0;openingPlayer=0;
  if(local)cover(0);else {el('opening').hidden=false;drawOpening();}
@@ -283,7 +297,7 @@ el('keep').addEventListener('click',()=>{
 });
 el('coin').addEventListener('click',()=>{const a=actions(scene).find(x=>x.k==='coin');if(a)apply(a);});
 el('end').addEventListener('click',()=>{if(end(scene)){select=null;pump();}});
-function openTrial(mode){clearPointer();select=null;generation++;scene=challenge(mode);initReview();concealNote();viewer=0;openingPlayer=null;handoffTo=null;el('handoff').hidden=true;el('opening').hidden=true;el('builder').open=false;el('game').hidden=false;pump();}
+function openTrial(mode){collapseSetup();clearPointer();select=null;generation++;scene=challenge(mode);initReview();concealNote();viewer=0;openingPlayer=null;handoffTo=null;el('handoff').hidden=true;el('opening').hidden=true;el('builder').open=false;el('game').hidden=false;pump();}
 el('challenge').addEventListener('click',()=>openTrial('save'));
 el('challengeSpend').addEventListener('click',()=>openTrial('spend'));
 el('challengeReclaim').addEventListener('click',()=>openTrial('reclaim'));
