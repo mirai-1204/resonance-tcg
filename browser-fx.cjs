@@ -56,6 +56,8 @@ async function visit(p){
   await mouse(p,unit(p,2),unit(p,4));
   assert.deepEqual((await p.locator('.fx-float.fx-damage').allTextContents()).sort(),['−1','−3']);
   assert.equal(await p.locator('.fx-lunge').count(),1);
+  const motion=await p.locator('.fx-lunge').evaluate(e=>e.getAnimations()[0]?.effect.getKeyframes());
+  assert.ok(motion?.length>=3&&motion[0].transform!==motion[1].transform,'the lunge actually animates its transform');
   assert.equal(await p.locator('.fx-layer').evaluate(el=>getComputedStyle(el).pointerEvents),'none');
   assert.ok(await countTone(p)>0,'actual attack created audio voices after gesture');
   await p.waitForFunction(()=>!document.querySelector('.fx-layer').children.length);
@@ -73,7 +75,16 @@ async function visit(p){
   assert.equal(await m.locator('.fx-float.fx-damage').count(),2,'reduced motion preserves damage feedback');
   assert.equal(await m.locator('.fx-float.fx-damage').first().evaluate(e=>getComputedStyle(e).animationName),'fx-static');
   await m.waitForFunction(()=>!document.querySelector('.fx-layer').children.length);
+  await m.evaluate(()=>{
+   scene.trial=false;scene.pending=[];scene.win=null;scene.cur=1;
+   scene.p[0].board=[];scene.p[0].hp=20;
+   scene.p[1].hand=[];scene.p[1].coin=false;
+   scene.p[1].board=[{id:3,uid:88,hp:1,ready:true,buff:0}];
+   pump();
+  });
+  await m.locator('.fx-float.fx-damage').filter({hasText:'−3'}).waitFor();
+  assert.equal(await m.evaluate(()=>scene.p[0].hp),17,'CPU damage invokes the same effect path');
   assert.deepEqual(errors,[]);
-  console.log('Chromium FX: 20 non-clipping rendered synth profiles; gesture gating, sound and persistent mute; accurate overkill floaters, lunges, touch, reduced motion, no blocking and no leaked overlay nodes.');
+  console.log('Chromium FX: 20 non-clipping rendered synth profiles; gesture gating, sound and persistent mute; accurate overkill floaters, CPU feedback, lunges, touch, reduced motion, no blocking and no leaked overlay nodes.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
