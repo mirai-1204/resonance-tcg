@@ -16,7 +16,7 @@ function concealNote(){el('noteInput').value='';el('notePanel').open=false;el('n
 
 const expand=deck=>deck.flatMap((n,i)=>Array(n).fill(i));
 function cover(i){
-  handoffTo=i;viewer=null;select=null;concealNote();
+  clearPointer();handoffTo=i;viewer=null;select=null;concealNote();
   el('opening').hidden=true;el('game').hidden=true;
   for(const id of ['hand','initialHand','choices','board'])el(id).replaceChildren();
   el('handoffWho').textContent='プレイヤー'+(i+1)+'に交代';
@@ -50,10 +50,10 @@ el('loadCode').addEventListener('click',()=>{
  for(let j=0;j<20;j++)deckCount[j]=counts[j];
  deckView();showShare('P'+(deckCount===decks[0]?'1':'2')+'に20枚を読み込みました。進行中の対戦には影響しません。');
 });
-function deckView(){const sum=deckCount.reduce((a,b)=>a+b,0);el('deckcount').textContent='デッキ編集｜'+sum+'/20枚';el('start').disabled=expand(decks[0]).length!==20;el('local').disabled=decks.some(d=>expand(d).length!==20);const items=C.map((c,i)=>{const row=document.createElement('div');row.className='deck-row';const info=document.createElement('div');const name=document.createElement('strong');name.textContent=c.c+'｜'+c.name+(c.h?' '+c.a+'/'+c.h:'');const desc=document.createElement('small');desc.textContent=' '+(label(i)||'効果なし');info.append(name,desc);
+function deckView(){const sum=deckCount.reduce((a,b)=>a+b,0);el('deckcount').textContent='デッキ編集｜'+sum+'/20枚';el('start').disabled=expand(decks[0]).length!==20;el('local').disabled=decks.some(d=>expand(d).length!==20);const items=C.map((c,i)=>{const row=document.createElement('div');row.className='deck-row';const info=document.createElement('div');const name=document.createElement('strong');name.textContent=c.c+'｜'+c.name+(c.h?' '+c.a+'/'+c.h:'');const desc=document.createElement('small');desc.textContent=' '+(label(i)||'効果なし');if(ART[i]){const img=document.createElement('img');img.src=ART[i];img.alt='';img.className='deck-thumb';info.append(img);}info.append(name,desc);
  const controls=document.createElement('span');const less=btn('−',()=>{deckCount[i]--;deckView()});less.disabled=deckCount[i]===0;less.setAttribute('aria-label',c.name+'を1枚減らす');const more=btn('＋',()=>{deckCount[i]++;deckView()});more.disabled=deckCount[i]>=2||sum>=20;more.setAttribute('aria-label',c.name+'を1枚増やす');controls.append(less,document.createTextNode(' '+deckCount[i]+' '),more);row.append(info,controls);return row;});el('deck').replaceChildren(...items);}
 function mkCard(id,onClick,stat,selected,isPlayable=true){
- const c=C[id],b=btn('',onClick,'card'+(selected?' selected':''));b.disabled=!isPlayable;
+ const c=C[id],b=btn('',onClick,'card'+(selected?' selected':''));b.disabled=!isPlayable;b.setAttribute('aria-label',c.name+'、'+c.c+'マナ、'+(stat|| (c.h?c.a+'攻撃 '+c.h+'体力':'呪文'))+'。'+(label(id)||'効果なし'));
  if(ART[id]){b.classList.add('art');b.style.backgroundImage='url('+ART[id]+')';}
  const cost=document.createElement('span');cost.className='mana';cost.textContent=c.c+'マナ'+(stat?'｜'+stat:c.h?'｜'+c.a+'/'+c.h:'｜呪文');
  const name=document.createElement('span');name.textContent=c.name;name.className='title';
@@ -71,20 +71,141 @@ function description(a){const p=scene.p[viewer], q=scene.p[1-viewer],n=(board,id
  const c=C[p.hand[a.h]];let s='使用';if(a.target>=0){const b=c.fx==='buff'?p.board:q.board;s+=' → '+C[n(b,a.target).id].name+' #'+a.target;}
  if(a.e){s+='｜'+markName[a.e]+'の共鳴';if(a.et>=0)s+=' → '+C[n(q.board,a.et).id].name+' #'+a.et;}return s;
 }
-function apply(a){if(!use(scene,a))return;select=null;pump();}
+let pointer=null, hoverId=null;
+function apply(a){if(!use(scene,a))return;select=null;pump();if(!el('game').hidden)el('status').focus?.();}
+function optionsFor(source){
+ if(!source||!scene||viewer===null)return [];
+ return actions(scene,viewer).filter(a=>a.k===source.kind&&(a.k==='play'?a.h:a.uid)===source.id);
+}
+function matches(a,zone){
+ if(!zone||!a)return false;
+ const {zone:kind,owner,uid}=zone.dataset;
+ if(a.k==='hit')return Number(owner)===1-viewer&&(a.target===-1?kind==='leader':kind==='unit'&&Number(uid)===a.target);
+ const c=C[scene.p[viewer].hand[a.h]];
+ if(a.target<0)return (kind==='field'||kind==='unit')&&Number(owner)===viewer;
+ return kind==='unit'&&Number(owner)===(c.fx==='buff'?viewer:1-viewer)&&Number(uid)===a.target;
+}
+function eachZone(cb){document.querySelectorAll('[data-zone]').forEach(z=>{if(z.dataset.zone)cb(z);});}
+function markZones(source,over=null){
+ const available=optionsFor(source);
+ eachZone(z=>{
+  const ok=available.some(a=>matches(a,z));
+  z.classList.toggle('drop-ok',ok);
+  z.classList.toggle('drop-over',ok&&z===over);
+ });
+}
+function clearPointer(){
+ if(!pointer)return;
+ pointer.ghost?.remove();pointer.node.classList.remove('dragging-source');
+ pointer=null;hoverId=null;
+}
+function chooseSource(source,event){
+ const previous=select;
+ select=previous?.kind===source.kind&&previous.id===source.id?null:source;
+ drawView();
+ if(select&&event?.detail===0)document.querySelector?.(".drop-ok")?.focus();
+}
+function resolveDrop(source,zone){
+ const available=optionsFor(source).filter(a=>matches(a,zone));
+ if(!available.length)return false;
+ if(available.length===1){apply(available[0]);return true;}
+ select={...source,choose:available};drawView();
+ el('choices').querySelector?.('button')?.focus();
+ return true;
+}
+function clickUnit(source,zone,event){
+ if(select&&!select.choose&&resolveDrop(select,zone))return;
+ if(source)chooseSource(source,event);
+}
+function updatePreview(source,zone){
+ if(source.kind!=='hit'||!zone)return;
+ const a=optionsFor(source).find(a=>matches(a,zone));
+ if(!a)return;
+ const hint=el('markHint');hint.hidden=false;
+ const preview=attackPreview(scene,a), echo=scene.p[viewer].echo;
+ const reclaim=echo&&preview?.mine&&(preview.myMark===echo||preview.myMark==='X')
+  &&actions(scene,viewer).some(a=>a.k==='play'&&a.e===echo);
+ hint.textContent=description(a)+(reclaim?'｜先に印を使うとこの攻撃で拾い直せます。':'');
+}
+function beginPointer(e,node,source){
+ if(pointer||e.button!==0||e.isPrimary===false||!optionsFor(source).length)return;
+ pointer={id:e.pointerId,node,source,x:e.clientX,y:e.clientY,started:false};
+}
+function dropAt(x,y){return document.elementFromPoint(x,y)?.closest('[data-zone]')??null;}
+document.addEventListener?.('pointermove',e=>{
+ const p=pointer;if(!p||p.id!==e.pointerId)return;
+ if(!p.started){
+  if(Math.hypot(e.clientX-p.x,e.clientY-p.y)<7)return;
+  p.started=true;select=null;el('choices').replaceChildren();
+  p.ghost=p.node.cloneNode(true);p.ghost.classList.add('drag-ghost');p.ghost.removeAttribute('id');p.ghost.setAttribute('aria-hidden','true');p.ghost.tabIndex=-1;
+  p.node.classList.add('dragging-source');document.body.append(p.ghost);
+ }
+ if(e.cancelable)e.preventDefault();
+ p.ghost.style.setProperty('left',e.clientX+'px','important');p.ghost.style.setProperty('top',e.clientY+'px','important');
+ const target=dropAt(e.clientX,e.clientY);
+ markZones(p.source,target);
+ if(target!==hoverId){
+  hoverId=target;
+  if(p.source.kind==='hit'){el('markHint').hidden=true;updatePreview(p.source,target);}
+ }
+},{passive:false});
+document.addEventListener?.('pointerup',e=>{
+ const p=pointer;if(!p||p.id!==e.pointerId)return;
+ const candidate=p.started?dropAt(e.clientX,e.clientY):null;
+ clearPointer();
+ if(!p.started)return;
+ if(e.cancelable)e.preventDefault();
+ // A pointer drag must not also trigger a compatibility click. Mark this
+ // pointer-originated event only; keyboard and subsequent clicks still work.
+ suppressClick=Date.now()+350;
+ if(!resolveDrop(p.source,candidate)){select=null;drawView();}
+});
+let suppressClick=0;
+document.addEventListener?.('pointerdown',()=>{suppressClick=0;},{capture:true});
+document.addEventListener?.('click',e=>{
+ if(e.detail>0&&Date.now()<suppressClick){e.preventDefault();e.stopImmediatePropagation();suppressClick=0;}
+},{capture:true});
+document.addEventListener?.('pointercancel',()=>{if(pointer){clearPointer();select=null;drawView();}});
+document.addEventListener?.('keydown',e=>{if(e.key==='Escape'&&(select||pointer)){clearPointer();select=null;drawView();}});
 function drawView(){
- if(!scene)return;const s=scene,p=s.p[viewer],d=s.pending[0],entries=actions(s,viewer);
+ if(!scene||viewer===null)return;const s=scene,p=s.p[viewer],d=s.pending[0],entries=actions(s,viewer);
  el('status').textContent=s.win!==null?(s.trial==='reclaim'?(s.win===0?'課題クリア':'課題失敗'):s.local?who(s,s.win)+'の勝利':s.win===0?'勝利':'敗北'):'第'+(1+Math.floor(s.t/2))+'ラウンド｜'+(who(s,s.cur)+'のターン');
- el('hint').textContent=s.trial==='reclaim'&&s.win===null?'課題 C：このターン中に体力を1から5まで回復。':s.trial&&s.win===null?'課題 '+(s.trial==='spend'?'B':'A')+'：次の自ターン終了までに勝つ。敵の次の手は火の粉→門番。':d?.i===viewer?'残響を選んでください。':select?'下のボタンから対象を選択。':'';
- el('board').replaceChildren(...[1-viewer,viewer].map(i=>{const o=s.p[i], box=document.createElement('section');box.className='panel';const title=document.createElement('h2');title.textContent=(s.local?who(s,i)+(i===viewer?'（あなた）':''):i?'相手':'あなた')+'｜体力 '+Math.max(0,o.hp)+'　マナ '+o.mana+'/'+o.max;
-  const meta=document.createElement('p');meta.className='muted';meta.textContent='残響：'+markName[o.echo]+'／山札 '+o.draw.length+'／手札 '+o.hand.length;
-  const cards=document.createElement('div');cards.className='cards';if(!o.board.length){const e=document.createElement('p');e.className='empty';e.textContent='ユニットなし';cards.append(e);}
-  for(const u of o.board){const can=entries.some(a=>a.k==='hit'&&a.uid===u.uid);let card=mkCard(u.id,()=>{select={kind:'hit',id:u.uid};drawView()},(C[u.id].a+u.buff)+'/'+u.hp+' #'+u.uid,select?.kind==='hit'&&select.id===u.uid,can);if(!can){card.disabled=false;card.setAttribute('aria-disabled','true');card.onclick=e=>e.stopImmediatePropagation();card.addEventListener('click',()=>{if(!can){select=null;drawView();}});}cards.append(card);}
-  const slot=document.createElement('span');slot.className='badge';
-  slot.textContent=o.echo?'印 1/1｜'+markName[o.echo]:'印 0/1｜空き';
-  meta.textContent='山札 '+o.draw.length+'／手札 '+o.hand.length+'　';meta.append(slot);
-  box.append(title,meta,cards);return box;}));
- el('hand').replaceChildren(...p.hand.map((id,index)=>mkCard(id,()=>{select={kind:'play',id:index};drawView()},'',select?.kind==='play'&&select.id===index,entries.some(a=>a.k==='play'&&a.h===index))));
+ const goal=s.trial==='reclaim'?'課題 C：このターン中に体力を1から5まで回復。':s.trial?'課題 '+(s.trial==='spend'?'B':'A')+'：次の自ターン終了までに勝つ。敵の次の手は火の粉→門番。':'';
+ el('hint').textContent=s.win!==null?'':d?.i===viewer?'倒れたユニットの残響を選んでください。':select?.choose?'印を使うか選んでください。':select?'光っている場やカードを選択。':goal|| (s.cur!==viewer?'相手がプレイ中…':'');
+ el('board').replaceChildren(...[1-viewer,viewer].map(i=>{
+  const o=s.p[i], own=viewer===i, box=document.createElement('section');box.className='field '+(own?'own':'enemy');
+  const head=document.createElement('div');head.className='field-head';
+  const title=btn((s.local?who(s,i)+(own?'（あなた）':''):i?'相手':'あなた')+' ♡ '+Math.max(0,o.hp),()=>{if(select&&!select.choose)resolveDrop(select,title);},'leader');
+  title.dataset.zone='leader';title.dataset.owner=i;title.setAttribute('aria-label',(own?'自分':'相手')+'のリーダー、体力 '+Math.max(0,o.hp));
+  const meta=document.createElement('span');meta.className='muted';meta.textContent='マナ '+o.mana+'/'+o.max+'　山札 '+o.draw.length+'　手札 '+o.hand.length+'　';
+  const badge=document.createElement('span');badge.className='badge';badge.textContent=o.echo?'印：'+markName[o.echo]:'印なし';meta.append(badge);
+  head.append(title,meta);
+  const line=document.createElement('div');line.className='lineup';line.dataset.owner=i;
+  if(own){line.dataset.zone='field';line.tabIndex=0;line.setAttribute('role','button');line.setAttribute('aria-label','自分の場に召喚・使用');
+   line.addEventListener('click',e=>{if(e.target!==line&&!e.target?.classList?.contains('empty'))return;if(select&&!select.choose)resolveDrop(select,line);});
+   line.addEventListener('keydown',e=>{if(e.target===line&&(e.key==='Enter'||e.key===' ')){e.preventDefault();if(select&&!select.choose)resolveDrop(select,line);}});
+  }
+  if(!o.board.length){const empty=document.createElement('p');empty.className='empty';empty.textContent=own?'ここに手札を置く':'相手のユニットなし';line.append(empty);}
+  for(const u of o.board){
+   const source=own&&entries.some(a=>a.k==='hit'&&a.uid===u.uid)?{kind:'hit',id:u.uid}:null;
+   const card=mkCard(u.id,e=>{clickUnit(source,card,e);},(C[u.id].a+u.buff)+'/'+u.hp,select?.kind==='hit'&&select.id===u.uid);
+   card.dataset.zone='unit';card.dataset.owner=i;card.dataset.uid=u.uid;
+   if(source){card.dataset.source='hit';card.classList.add('active-source');card.addEventListener('pointerdown',e=>beginPointer(e,card,source));}
+   card.addEventListener('pointerenter',()=>{if(!pointer&&select?.kind==='hit')updatePreview(select,card);});line.append(card);
+  }
+  box.append(head,line);return box;
+ }));
+ el('hand').replaceChildren(...p.hand.map((id,index)=>{
+  const source={kind:'play',id:index}, playable=entries.some(a=>a.k==='play'&&a.h===index);
+  const card=mkCard(id,e=>chooseSource(source,e),'',select?.kind==='play'&&select.id===index,playable), offset=index-(p.hand.length-1)/2;
+  card.classList.add('hand-card');
+  const span=offset/Math.max(1,(p.hand.length-1)/2);
+  card.style.setProperty?.('--fan-fraction',String(.5+span*Math.min(.5,.065*(p.hand.length-1))));
+  card.style.setProperty?.('--fan-drop',(12*span*span)+'px');
+  card.style.setProperty?.('--angle',(span*9)+'deg');
+  card.style.setProperty?.('--layer',String(index+1));
+  if(playable){card.dataset.source='play';card.addEventListener('pointerdown',e=>beginPointer(e,card,source));}return card;
+ }));
  const choices=el('choices'),markHint=el('markHint');choices.replaceChildren();
  markHint.hidden=true;markHint.textContent='';
  if(d?.i===viewer&&s.win===null){
@@ -96,14 +217,28 @@ function drawView(){
    choices.append(btn(message,()=>{chooseMark(s,e);pump();},'primary'));
   }
   choices.append(btn(p.echo?'新しい印を取らない':'印を取らない',()=>{chooseMark(s,'');pump();}));
+ }else if(select?.choose){
+  const options=select.choose, standard=options.find(a=>!a.e), echo=options.filter(a=>a.e);
+  if(standard)choices.append(btn('印を使わずに出す',()=>apply(standard)));
+  if(echo.length===1)choices.append(btn(markName[echo[0].e]+'で共鳴して出す',()=>apply(echo[0]),'primary'));
+  else if(echo.length>1)choices.append(btn(markName[echo[0].e]+'で共鳴：対象を選ぶ',()=>{select={...select,resonance:echo};drawView();},'primary'));
+  if(select.resonance){
+   choices.replaceChildren();
+   choices.append(btn('キャンセル',()=>{select={...select,resonance:null};drawView();}));
+   // The first drop fixed the main spell target; choose the bonus by selecting an enemy on the board.
+   eachZone(z=>{
+    const option=select.resonance.find(a=>z.dataset.zone==='unit'&&Number(z.dataset.owner)===1-viewer&&Number(z.dataset.uid)===a.et);
+    if(!option)return;
+    z.classList.add('drop-ok');z.addEventListener('click',()=>apply(option),{once:true});
+   });
+   markHint.hidden=false;markHint.textContent='火の共鳴でダメージを与える相手ユニットを選択。';
+  }else choices.append(btn('キャンセル',()=>{select=null;drawView();}));
  }else if(select){
-  const available=entries.filter(a=>select.kind===a.k&&(a.k==='play'?a.h:a.uid)===select.id);
-  const again=p.echo&&available.map(a=>attackPreview(s,a)).some(a=>a?.myMark&&(a.myMark===p.echo||a.myMark==='X'));
-  if(again&&entries.some(a=>a.k==='play'&&a.e===p.echo)){
-   markHint.hidden=false;
-   markHint.textContent='この攻撃で自分の札が倒れると、同じ印を拾える対象があります。印は1枠なので、先に共鳴で使ってから拾い直すこともできます。';
+  markZones(select);
+  if(select.kind==='hit'){
+   const again=p.echo&&optionsFor(select).some(a=>{const q=attackPreview(s,a);return q?.myMark&&(q.myMark===p.echo||q.myMark==='X');});
+   if(again&&entries.some(a=>a.k==='play'&&a.e===p.echo)){markHint.hidden=false;markHint.textContent='先に印を使うと、この攻撃で拾い直せる場合があります。';}
   }
-  for(const a of available)choices.append(btn(description(a),()=>apply(a)));
  }
  el('coin').hidden=!p.coin;el('coin').disabled=!entries.some(a=>a.k==='coin');el('end').disabled=s.cur!==viewer||s.win!==null||!!d;
  if(noteAllowed()){el('notePanel').hidden=false;el('noteInput').value=s.notes.get(noteKey())?.note??'';}
@@ -130,7 +265,7 @@ el('editor').addEventListener('change',()=>{deckCount=decks[Number(el('editor').
 function newGame(local){
  const me=expand(decks[0]),other=local?expand(decks[1]):starter(el('opponent').value);
  if(me.length!==20||other.length!==20)return;
- select=null;generation++;selected.clear();scene=create(me,other,Number(el('first').value));scene.local=local;initReview();concealNote();
+ clearPointer();select=null;generation++;selected.clear();scene=create(me,other,Number(el('first').value));scene.local=local;initReview();concealNote();
  el('builder').open=false;el('game').hidden=true;el('handoff').hidden=true;handoffTo=null;viewer=0;openingPlayer=0;
  if(local)cover(0);else {el('opening').hidden=false;drawOpening();}
 }
@@ -148,13 +283,13 @@ el('keep').addEventListener('click',()=>{
 });
 el('coin').addEventListener('click',()=>{const a=actions(scene).find(x=>x.k==='coin');if(a)apply(a);});
 el('end').addEventListener('click',()=>{if(end(scene)){select=null;pump();}});
-function openTrial(mode){select=null;generation++;scene=challenge(mode);initReview();concealNote();viewer=0;openingPlayer=null;handoffTo=null;el('handoff').hidden=true;el('opening').hidden=true;el('builder').open=false;el('game').hidden=false;pump();}
+function openTrial(mode){clearPointer();select=null;generation++;scene=challenge(mode);initReview();concealNote();viewer=0;openingPlayer=null;handoffTo=null;el('handoff').hidden=true;el('opening').hidden=true;el('builder').open=false;el('game').hidden=false;pump();}
 el('challenge').addEventListener('click',()=>openTrial('save'));
 el('challengeSpend').addEventListener('click',()=>openTrial('spend'));
 el('challengeReclaim').addEventListener('click',()=>openTrial('reclaim'));
 function matchText(withNotes){
  if(!scene||withNotes&&scene.win===null)return null;
- const lines=['残響 TCG v0.11',scene.local?'同じ端末で2人対戦':scene.trial?'練習問題':'CPU対戦',
+ const lines=['残響 TCG v0.12',scene.local?'同じ端末で2人対戦':scene.trial?'練習問題':'CPU対戦',
    scene.win===null?'進行中':who(scene,scene.win)+'の勝利','',...scene.history];
  if(withNotes)lines.push('','【対戦後の判断メモ】',...[...scene.notes.values()].map(({i,t,note})=>'R'+(1+Math.floor(t/2))+'・'+who(scene,i)+'：'+note));
  return lines.join('\n')+'\n';
