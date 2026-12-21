@@ -5,22 +5,33 @@ function initReview(){scene.history=[...scene.log].reverse();scene.notes=new Map
 const skins=['灰炉の守り手','月鐘の守り手','葬鐘の守り手'];
 const defaultEnemySkin=deck=>deck==='灰の炉'?0:deck==='葬鐘の回廊'?2:1;
 function preferredSkin(){
- try{const v=localStorage.getItem('resonance-skin');return /^[012]$/.test(v??'')?Number(v):1;}catch{return 1;}
+ try{const v=localStorage.getItem('resonance-skin');return /^[012]$/.test(v??'')?v:'auto';}catch{return 'auto';}
 }
 const skinPicker=el('leaderSkin');
 if(skinPicker){
  skinPicker.value=String(preferredSkin());
  skinPicker.addEventListener('change',()=>{
-  if(!/^[012]$/.test(skinPicker.value))return;
+  if(!/^(auto|[012])$/.test(skinPicker.value))return;
   try{localStorage.setItem('resonance-skin',skinPicker.value);}catch{}
-  if(scene&&!scene.local){scene.skins[0]=Number(skinPicker.value);if(!el('game').hidden)drawView();}
+  if(scene&&!scene.local){scene.skins[0]=skinPicker.value==='auto'?(scene.p[0].leaderClass??1):Number(skinPicker.value);if(!el('game').hidden)drawView();}
  });
 }
+function parseClass(value,fallback){return /^[012]$/.test(value??'')?Number(value):fallback;}
+function abilityOf(id){return typeof LEADERS==='undefined'||id===null||id===undefined?null:LEADERS[id]??null;}
 function setMatchOptions(opponent){
- const option=skinPicker?.value;
- scene.skins=[/^[012]$/.test(option??'')?Number(option):preferredSkin(),defaultEnemySkin(opponent)];
+ const ownClass=parseClass(el('playerLeader')?.value,0),cpuClass=parseClass(el('cpuLeader')?.value,defaultEnemySkin(opponent));
+ if(!scene.trial&&typeof setLeaderClasses==='function')setLeaderClasses(scene,[ownClass,cpuClass]);
+ scene.skins=[parseClass(skinPicker?.value,scene.p[0].leaderClass??1),scene.p[1].leaderClass??defaultEnemySkin(opponent)];
  scene.autoEcho=[false,false];
 }
+function showLeaderSetup(){
+ const box=el('leaderSetupHint');if(!box)return;
+ const chosen=abilityOf(parseClass(el('playerLeader')?.value,0));
+ const cpu=abilityOf(parseClass(el('cpuLeader')?.value,defaultEnemySkin(el('opponent')?.value)));
+ box.textContent=chosen?'デッキとリーダーは別々に選べます。能力は3ラウンド目から、対戦中に1回だけ。自分：'+chosen.name+'（'+chosen.cost+'マナ） '+chosen.desc+(cpu?'　CPU：'+cpu.className:''):'デッキとリーダーは別々に選べます。';
+}
+for(const id of ['playerLeader','cpuLeader','opponent'])el(id)?.addEventListener('change',showLeaderSetup);
+showLeaderSetup();
 const noteKey=()=>viewer+':'+scene.t;
 function noteAllowed(){
  return scene&&viewer!==null&&scene.win===null&&scene.cur===viewer&&!scene.pending.length&&!el('game').hidden;
@@ -64,7 +75,10 @@ function btn(text,fn,cls){
   if(e.pointerType!=='touch'||touch?.id!==e.pointerId)return;
   const still=Math.hypot(e.clientX-touch.x,e.clientY-touch.y)<7;touch=null;
   if(!still||pointer?.started||b.disabled)return;
-  recentTouch=Date.now();fn(e);
+  recentTouch=Date.now();
+  // The click following a touch may land on a replacement button after redraw.
+  suppressClick=recentTouch+400;
+  fn(e);
  });
  b.addEventListener('click',e=>{if(e.detail===0||Date.now()-recentTouch>400)fn(e);});
  return b;
@@ -126,6 +140,23 @@ function inspect(id,condition='',stats=''){
 function inspectCard(node,id,condition,stats){
  const show=()=>inspect(id,condition,stats);
  node.addEventListener('focus',show);node.addEventListener('pointerenter',e=>{if(!pointer&&e.pointerType!=='touch')show();});return show;
+}
+function abilityWhy(s,p,ability,legal){
+ if(p.leaderUsed)return '使用済み';
+ if(s.win!==null)return '対戦終了';
+ if(s.pending.length)return '残響選択中';
+ if(Math.floor(s.t/2)+1<3)return '第3ラウンドから';
+ if(s.cur!==viewer)return '相手のターン';
+ if(p.mana<ability.cost)return 'マナ不足';
+ if(legal)return '使用可能';
+ return p.leaderClass===0?'出せる対象なし':p.leaderClass===1?'味方がいない':'使える効果なし';
+}
+function inspectLeader(ability,why){
+ if(!el('inspectName'))return;inspect(null);
+ el('inspectName').textContent=ability.name;
+ el('inspectMeta').textContent=ability.className+'｜'+ability.cost+' マナ｜対戦中に1回';
+ el('inspectText').textContent=ability.desc;
+ el('inspectState').hidden=false;el('inspectState').textContent=why;
 }
 function handWhy(s,p,card,playable){
  if(s.win!==null)return '対戦終了';
@@ -234,7 +265,7 @@ function resolveDrop(source,zone){
 function clickUnit(source,zone,event){
  if(select&&resolveDrop(select,zone))return;
  if(select&&select.kind==='hit'&&Number(zone.dataset.owner)!==viewer){el('hint').textContent=aimHint(select,zone);return;}
- if(select?.kind==='bonus')return;
+ if(select?.kind==='bonus'||select?.kind==='leader')return;
  if(source)chooseSource(source,event);
 }
 function updatePreview(source,zone){
@@ -294,16 +325,17 @@ function drawView(){
  if(!scene||viewer===null)return;const s=scene,p=s.p[viewer],d=s.pending[0],entries=actions(s,viewer);
  const status=el('status');status.dataset.turn=s.win!==null?'end':s.cur===viewer?'own':'enemy';status.textContent=s.win!==null?(s.trial==='reclaim'?(s.win===0?'課題クリア':'課題失敗'):s.local?who(s,s.win)+'の勝利':s.win===0?'勝利':'敗北'):'第'+(1+Math.floor(s.t/2))+'ラウンド｜'+(who(s,s.cur)+'のターン');
  const goal=s.trial==='reclaim'?'課題 C：このターン中に体力を1から5まで回復。':s.trial==='spend'?'課題 B：このターン中に敵リーダーを倒す。':s.trial?'課題 A：次の自ターン終了までに勝つ。敵の次の手は火の粉→門番。':'';
- el('hint').textContent=s.win!==null?'':d?.i===viewer?'倒れたユニットの残響を選んでください。':select?.kind==='bonus'?'火の共鳴：光った相手ユニットを選択。':select?'光っている場やカードを選択。':goal|| (s.cur!==viewer?'相手がプレイ中…':'');
+ el('hint').textContent=s.win!==null?'':d?.i===viewer?'倒れたユニットの残響を選んでください。':select?.kind==='leader'?'光っている手札を選ぶと、このターン速攻。Escで取消。':select?.kind==='bonus'?'火の共鳴：光った相手ユニットを選択。':select?'光っている場やカードを選択。':goal|| (s.cur!==viewer?'相手がプレイ中…':'');
  el('board').replaceChildren(...[1-viewer,viewer].map(i=>{
   const o=s.p[i], own=viewer===i, box=document.createElement('section');box.className='field '+(own?'own':'enemy');box.dataset.owner=i;
   const head=document.createElement('div');head.className='field-head';
-  const skin=s.skins[i],hp=Math.max(0,o.hp),side=own?'あなた':'相手';
+  const skin=s.skins[i],hp=Math.max(0,o.hp),side=own?'あなた':'相手',ability=abilityOf(o.leaderClass);
   const title=btn('',()=>{if(select&&!resolveDrop(select,title)){const why=aimHint(select,title);if(why)el('hint').textContent=why;}},'leader');
   title.dataset.zone='leader';title.dataset.owner=i;title.dataset.skin=skin;
   title.setAttribute('aria-label',side+'のリーダー '+skins[skin]+'、体力 '+hp);
   if(typeof LEADER_ART!=='undefined'&&LEADER_ART[skin])title.style.setProperty('--portrait','url('+LEADER_ART[skin]+')');
   const leaderName=document.createElement('span');leaderName.className='leader-name';leaderName.textContent=s.local?who(s,i)+(own?'（あなた）':''):side;
+  if(ability)leaderName.append(textSpan('leader-class',ability.className));
   const leaderHP=document.createElement('span');leaderHP.className='leader-hp';leaderHP.textContent='♡ '+hp;
   const fxSkin=textSpan('skin-motif','');fxSkin.setAttribute('aria-hidden','true');
   const meter=textSpan('leader-meter','');meter.setAttribute('aria-hidden','true');meter.style.setProperty('--hp-percent',Math.min(hp*5,100)+'%');meter.append(document.createElement('i'));
@@ -324,6 +356,29 @@ function drawView(){
    },'echo-toggle');
    toggle.title='初期設定：印を温存。押して切替。効果に有効な対象がない場合は消費しません。';toggle.setAttribute('aria-label','印を自動で使う');toggle.setAttribute('aria-pressed',String(s.autoEcho[i]));markCell.append(toggle);
   }
+  if(ability){
+   if(own){
+    const legal=entries.filter(a=>a.k==='leader'), selecting=select?.kind==='leader';
+    const why=abilityWhy(s,o,ability,legal.length>0);
+    const button=btn(selecting?'選択を取消':o.leaderUsed?'能力 使用済':ability.name+' '+ability.cost,()=>{
+     if(selecting){select=null;drawView();document.querySelector('.own .leader-ability')?.focus({preventScroll:true});return;}
+     if(!legal.length){inspectLeader(ability,why);el('hint').textContent=ability.name+'：'+(typeof leaderUnavailable==='function'?leaderUnavailable(s,i)||why:why);return;}
+     if(legal.some(a=>Number.isInteger(a.h))){
+      select={kind:'leader'};drawView();document.querySelector('#hand [data-leader-target]')?.focus({preventScroll:true});return;
+     }
+     apply(legal[0]);
+    },'leader-ability');
+    button.dataset.owner=i;button.setAttribute('aria-pressed',String(selecting));button.dataset.available=String(legal.length>0);button.dataset.active=String(selecting);
+    button.title=ability.name+'：'+ability.desc;button.setAttribute('aria-label',ability.name+'、'+ability.cost+'マナ、'+why);
+    if(!legal.length)button.setAttribute('aria-disabled','true');
+    button.addEventListener('focus',()=>inspectLeader(ability,why));
+    button.addEventListener('pointerenter',e=>{if(!pointer&&e.pointerType!=='touch')inspectLeader(ability,why);});
+    markCell.append(button,textSpan('leader-ability-state',selecting?'手札に付与':why));
+   }else{
+    const foe=textSpan('leader-ability-state',o.leaderUsed?'能力 使用済':'能力 未使用');
+    foe.title=ability.name+'：'+ability.desc;foe.setAttribute('aria-label',foe.title+'、'+foe.textContent);markCell.append(foe);
+   }
+  }
   head.append(markCell,title,meta);
   const line=document.createElement('div');line.className='lineup';line.dataset.owner=i;
   if(own){line.dataset.zone='field';line.tabIndex=0;line.setAttribute('role','region');line.setAttribute('aria-label','自分の場に召喚・使用');
@@ -341,7 +396,7 @@ function drawView(){
    if(guard||source)card.querySelector?.('.card-top')?.append(textSpan('unit-state',guard?'守護':'攻撃可'));
    card.dataset.guard=String(guard);card.dataset.ready=String(!!source);
    card.dataset.zone='unit';card.dataset.owner=i;card.dataset.uid=u.uid;
-   if(source){card.dataset.source='hit';card.classList.add('active-source');card.addEventListener('pointerdown',e=>beginPointer(e,card,source));}
+   if(source&&select?.kind!=='leader'){card.dataset.source='hit';card.classList.add('active-source');card.addEventListener('pointerdown',e=>beginPointer(e,card,source));}
    card.addEventListener('pointerenter',()=>{if(!pointer&&select?.kind==='hit')updatePreview(select,card);});line.append(card);
   }
   box.append(head,line);return box;
@@ -349,17 +404,21 @@ function drawView(){
  if(el('handCount'))el('handCount').textContent=p.hand.length+' 枚';
  el('hand').replaceChildren(...(p.hand.length?p.hand.map((id,index)=>{
   const source=select?.kind==='bonus'&&select.id===index?select:{kind:'play',id:index}, playable=entries.some(a=>a.k==='play'&&a.h===index);
-  const why=handWhy(s,p,C[id],playable);
-  const card=mkCard(id,e=>{show();if(playable)chooseSource(source,e);else el('hint').textContent=why;},'',(select?.kind==='play'||select?.kind==='bonus')&&select.id===index), offset=index-(p.hand.length-1)/2;
+  const leaderTarget=select?.kind==='leader'?entries.find(a=>a.k==='leader'&&a.h===index):null;
+  const granted=p.rushHand===index;
+  const why=leaderTarget?'能力の対象：選ぶとこのターン速攻':select?.kind==='leader'?'このカードは能力の対象外':handWhy(s,p,C[id],playable)+(granted?'｜このターン速攻':'');
+  const card=mkCard(id,e=>{show();if(leaderTarget){apply(leaderTarget);return;}if(select?.kind==='leader'){el('hint').textContent=why;return;}if(playable)chooseSource(source,e);else el('hint').textContent=why;},'',(select?.kind==='play'||select?.kind==='bonus')&&select.id===index), offset=index-(p.hand.length-1)/2;
   const show=inspectCard(card,id,why);
   card.classList.add('hand-card');card.dataset.playable=String(playable);card.dataset.handIndex=index;
-  if(!playable)card.querySelector?.('.card-bottom')?.append(textSpan('disabled-note',why));
+  if(leaderTarget)card.dataset.leaderTarget='true';
+  if(granted){card.dataset.grantedRush='true';const tag=card.querySelector?.('.type-chip');if(tag)tag.textContent='速攻付与';}
+  if(!playable&&!leaderTarget)card.querySelector?.('.card-bottom')?.append(textSpan('disabled-note',why));
   const span=offset/Math.max(1,(p.hand.length-1)/2);
   card.style.setProperty?.('--fan-fraction',String(.5+span*Math.min(.5,.18*(p.hand.length-1))));
   card.style.setProperty?.('--fan-drop',(12*span*span)+'px');
   card.style.setProperty?.('--angle',(span*9)+'deg');
   card.style.setProperty?.('--layer',String(index+1));
-  if(playable){card.dataset.source='play';card.addEventListener('pointerdown',e=>beginPointer(e,card,source));}return card;
+  if(playable&&select?.kind!=='leader'){card.dataset.source='play';card.addEventListener('pointerdown',e=>beginPointer(e,card,source));}return card;
  }):[textSpan('hand-empty','手札なし')]));
  const choices=el('choices'),markHint=el('markHint');choices.replaceChildren();
  markHint.hidden=true;markHint.textContent='';if(el('contextRow'))el('contextRow').classList.remove('gesture-preview');
@@ -376,6 +435,8 @@ function drawView(){
   markZones(select);
   markHint.hidden=false;
   markHint.textContent='火の共鳴：光った相手ユニットに札を重ねるか、対象を選択。Escで取り消し。';
+ }else if(select?.kind==='leader'){
+  if(el('inspectName'))inspectLeader(abilityOf(p.leaderClass),'対象の手札を選んでください。');
  }else if(select){
   markZones(select);
   if(select.kind==='hit'){
@@ -444,7 +505,7 @@ el('challengeSpend').addEventListener('click',()=>openTrial('spend'));
 el('challengeReclaim').addEventListener('click',()=>openTrial('reclaim'));
 function matchText(withNotes){
  if(!scene||withNotes&&scene.win===null)return null;
- const lines=['残響 TCG v0.14',scene.local?'同じ端末で2人対戦':scene.trial?'練習問題':'CPU対戦',
+ const lines=['残響 TCG v0.15',scene.local?'同じ端末で2人対戦':scene.trial?'練習問題':'CPU対戦',
    scene.win===null?'進行中':who(scene,scene.win)+'の勝利','',...scene.history];
  if(withNotes)lines.push('','【対戦後の判断メモ】',...[...scene.notes.values()].map(({i,t,note})=>'R'+(1+Math.floor(t/2))+'・'+who(scene,i)+'：'+note));
  return lines.join('\n')+'\n';
