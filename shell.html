@@ -54,7 +54,11 @@ body.match-open #setup{padding:4px 9px;margin:6px 0;font-size:12px}
 .field-head{display:grid;grid-template-columns:minmax(76px,1fr) minmax(160px,208px) minmax(76px,1fr);align-items:center;gap:10px}
 .field-head .leader{position:relative;isolation:isolate;display:flex;align-items:end;justify-content:space-between;min-width:0;height:66px;overflow:hidden;grid-column:2;border:1px solid #bf976d;border-radius:11px;padding:4px 7px;text-shadow:0 1px 3px #000;background-color:#6b4434}
 .field-head .leader::before,.field-head .leader::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
-.field-head .leader::before{background:var(--portrait);background-size:cover;background-position:center 35%;opacity:.96}
+.field-head .leader::before{background:var(--portrait);background-size:cover;background-position:center var(--skin-crop,35%);opacity:.96;transform:scale(1.035);animation:skin-parallax var(--skin-duration,7s) ease-in-out infinite alternate}
+@keyframes skin-parallax{to{transform:translate(var(--skin-sway,2%),1%) scale(1.09)}}
+.field-head .leader[data-skin="0"]{--skin-crop:36%;--skin-sway:-2%;--skin-duration:6s}
+.field-head .leader[data-skin="1"]{--skin-crop:34%;--skin-sway:2%;--skin-duration:8s}
+.field-head .leader[data-skin="2"]{--skin-crop:36%;--skin-sway:1%;--skin-duration:9s}
 .field-head .leader::after{background:linear-gradient(0deg,#100d18ef 0%,#1f1d1f18 70%)}
 .field-head .leader[data-skin="1"]{background-color:#31535e}
 .field-head .leader[data-skin="2"]{background-color:#4e5945}
@@ -67,7 +71,9 @@ body.match-open #setup{padding:4px 9px;margin:6px 0;font-size:12px}
 .leader[data-skin="0"] .skin-motif{--glow:#f9a762}
 .leader[data-skin="1"] .skin-motif{--glow:#b4dcfd}
 .leader[data-skin="2"] .skin-motif{--glow:#c6d99a}
-.skin-motif{position:absolute;inset:0;pointer-events:none;opacity:.40;background:radial-gradient(ellipse at 14% 60%,var(--glow) 0,transparent 28%);mix-blend-mode:screen;animation:portrait-glow 5s ease-in-out infinite alternate}
+.skin-motif{position:absolute;inset:0;pointer-events:none;opacity:.40;background:radial-gradient(ellipse at 14% 60%,var(--glow) 0,transparent 28%);mix-blend-mode:screen;animation:portrait-glow var(--skin-duration,7s) ease-in-out infinite alternate}
+.skin-motif::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 12% 68%,var(--glow) 0 1px,transparent 2px),radial-gradient(circle at 28% 31%,var(--glow) 0 1px,transparent 2px),radial-gradient(circle at 77% 84%,var(--glow) 0 2px,transparent 3px),radial-gradient(circle at 88% 37%,var(--glow) 0 1px,transparent 2px);animation:portrait-particles 6s ease-in-out infinite alternate}
+@keyframes portrait-particles{from{transform:translateY(7px);opacity:.34}to{transform:translateY(-8px);opacity:.8}}
 @keyframes portrait-glow{40%{opacity:.32}100%{opacity:.66}}
 .match-meta{display:grid;gap:4px;justify-items:end;text-align:right;line-height:1.12;font-size:11px}
 .match-meta .mana-line{color:#caeef4;font-weight:800}
@@ -97,12 +103,13 @@ body.match-open #setup{padding:4px 9px;margin:6px 0;font-size:12px}
 .card .combat-stats{display:flex;justify-content:space-between;gap:3px;font-size:13px;font-weight:900;line-height:1}
 .card .combat-stats span{min-width:20px;text-align:center;padding:2px 3px;border-radius:4px;color:#fff1df}
 .card .atk{background:#3b426e}.card .hp{background:#743544}
-.card[data-signature]{border-color:#dfb988;box-shadow:0 0 0 1px #b3845a5e;background-position:center 23%}
+.card[data-signature]{border-color:#dfb988;box-shadow:0 0 0 1px #b3845a5e;background-position:center 23%;animation:signature-art var(--art-pace,7s) ease-in-out infinite alternate}
+@keyframes signature-art{to{background-position:center 32%}}
 .card[data-signature]::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;opacity:.27;background:radial-gradient(ellipse at var(--accent-position,22% 28%),var(--signature-accent) 0%,transparent 42%);mix-blend-mode:screen;animation:signature-glow 5s ease-in-out infinite alternate}
-.card[data-signature="6"]{--signature-accent:#c0e9e6;--accent-position:72% 30%}
-.card[data-signature="8"]{--signature-accent:#ffc176;--accent-position:20% 25%}
-.card[data-signature="9"]{--signature-accent:#f3a480;--accent-position:72% 30%}
-.card[data-signature="19"]{--signature-accent:#9fbfff;--accent-position:43% 20%}
+.card[data-signature="6"]{--signature-accent:#c0e9e6;--accent-position:72% 30%;--art-pace:8s}
+.card[data-signature="8"]{--signature-accent:#ffc176;--accent-position:20% 25%;--art-pace:6s}
+.card[data-signature="9"]{--signature-accent:#f3a480;--accent-position:72% 30%;--art-pace:7s}
+.card[data-signature="19"]{--signature-accent:#9fbfff;--accent-position:43% 20%;--art-pace:10s}
 @keyframes signature-glow{100%{opacity:.58}}
 .lineup .card{height:104px;width:min(17%,90px);min-height:0;align-self:center}
 .lineup .card .title{font-size:10px}
@@ -193,7 +200,7 @@ body.match-open #setup{padding:4px 9px;margin:6px 0;font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){
  .hand-card{transition:none}
- .skin-motif,.card[data-signature]::after{animation:none}
+ .field-head .leader::before,.skin-motif,.skin-motif::before,.card[data-signature],.card[data-signature]::after{animation:none}
 }
 </style>
 <style id="battle-effects">__FX_CSS__</style>
