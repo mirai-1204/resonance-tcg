@@ -27,8 +27,7 @@ function setMatchOptions(opponent){
 function showLeaderSetup(){
  const box=el('leaderSetupHint');if(!box)return;
  const chosen=abilityOf(parseClass(el('playerLeader')?.value,0));
- const cpu=abilityOf(parseClass(el('cpuLeader')?.value,defaultEnemySkin(el('opponent')?.value)));
- box.textContent=chosen?'デッキとリーダーは別々に選べます。能力は3ラウンド目から、対戦中に1回だけ。自分：'+chosen.name+'（'+chosen.cost+'マナ） '+chosen.desc+(cpu?'　CPU：'+cpu.className:''):'デッキとリーダーは別々に選べます。';
+ box.textContent=chosen?chosen.name+'（'+chosen.cost+'マナ） '+chosen.desc+' 第3ラウンドから、対戦中に1回だけ。':'デッキとリーダーは別々に選べます。';
 }
 for(const id of ['playerLeader','cpuLeader','opponent'])el(id)?.addEventListener('change',showLeaderSetup);
 showLeaderSetup();
@@ -96,7 +95,13 @@ el('loadCode').addEventListener('click',()=>{
  for(let j=0;j<20;j++)deckCount[j]=counts[j];
  deckView();showShare('P'+(deckCount===decks[0]?'1':'2')+'に20枚を読み込みました。進行中の対戦には影響しません。');
 });
-function deckView(){const sum=deckCount.reduce((a,b)=>a+b,0);el('deckcount').textContent='デッキ編集｜'+sum+'/20枚';el('start').disabled=expand(decks[0]).length!==20;el('local').disabled=decks.some(d=>expand(d).length!==20);const items=C.map((c,i)=>{const row=document.createElement('div');row.className='deck-row';const info=document.createElement('div');const name=document.createElement('strong');name.textContent=c.c+'｜'+c.name+(c.h?' '+c.a+'/'+c.h:'');const desc=document.createElement('small');desc.textContent=' '+(label(i)||'効果なし');if(ART[i]){const img=document.createElement('img');img.src=ART[i];img.alt='';img.className='deck-thumb';info.append(img);}info.append(name,desc);
+function deckView(){const chosen=codeDeck(deckCount);
+ for(const b of document.querySelectorAll('[data-starter]')){
+  const counts=new Array(20).fill(0);
+  starter(b.dataset.starter).forEach(i=>counts[i]++);
+  b.setAttribute('aria-pressed',String(Boolean(chosen&&chosen===codeDeck(counts))));
+ }
+ const sum=deckCount.reduce((a,b)=>a+b,0);el('deckcount').textContent='デッキ編集｜'+sum+'/20枚';el('start').disabled=expand(decks[0]).length!==20;el('local').disabled=decks.some(d=>expand(d).length!==20);const items=C.map((c,i)=>{const row=document.createElement('div');row.className='deck-row';const info=document.createElement('div');const name=document.createElement('strong');name.textContent=c.c+'｜'+c.name+(c.h?' '+c.a+'/'+c.h:'');const desc=document.createElement('small');desc.textContent=' '+(label(i)||'効果なし');if(ART[i]){const img=document.createElement('img');img.src=ART[i];img.alt='';img.className='deck-thumb';info.append(img);}info.append(name,desc);
  const controls=document.createElement('span');const less=btn('−',()=>{deckCount[i]--;deckView()});less.disabled=deckCount[i]===0;less.setAttribute('aria-label',c.name+'を1枚減らす');const more=btn('＋',()=>{deckCount[i]++;deckView()});more.disabled=deckCount[i]>=2||sum>=20;more.setAttribute('aria-label',c.name+'を1枚増やす');controls.append(less,document.createTextNode(' '+deckCount[i]+' '),more);row.append(info,controls);return row;});el('deck').replaceChildren(...items);}
 function textSpan(cls,text){const e=document.createElement('span');e.className=cls;e.textContent=text;return e;}
 const signature=[6,8,9,19];
@@ -153,6 +158,8 @@ function abilityWhy(s,p,ability,legal){
 }
 function inspectLeader(ability,why){
  if(!el('inspectName'))return;inspect(null);
+ const artNode=el('inspectArt'),portrait=typeof LEADER_ART!=='undefined'?LEADER_ART[scene?.skins?.[viewer]]:null;
+ if(artNode&&portrait){artNode.src=portrait;artNode.hidden=false;}
  el('inspectName').textContent=ability.name;
  el('inspectMeta').textContent=ability.className+'｜'+ability.cost+' マナ｜対戦中に1回';
  el('inspectText').textContent=ability.desc;

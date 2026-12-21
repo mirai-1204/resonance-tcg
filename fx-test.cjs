@@ -58,3 +58,20 @@ const mark=arena(1);mark.p[0].echo='F';
 const hit=act(mark,a=>a.k==='hit'&&a.target===3);
 assert.equal(get(hit,'damage').length,2);assert.ok(chooseMark(mark,'F'));
 console.log('FX: mapped 20/20 card styles and sounds; verified both actor sides, simultaneous death, exact overkill, Fire/Bell, combined damage, sweep, buffs, capped heals and leader hits.');
+const {create,setLeaderClasses,starter}=require('./engine');
+for(const klass of [0,1,2]){
+ const s=create(starter('灰の炉'),starter('月の鐘楼'),0,()=>.5);
+ setLeaderClasses(s,[klass,1]);s.t=4;s.uid=5;
+ Object.assign(s.p[0],{hand:[19,1],mana:8,hp:12,echo:'B',board:[unit(0,1,1),unit(12,2,2)]});
+ const r=act(s,a=>a.k==='leader');
+ assert.equal(get(r,'leader').length,1);
+ assert.equal(get(r,'damage').length,0);
+ if(klass===0)assert.equal(get(r,'leaderRush')[0].hand,0);
+ if(klass===1)assert.deepEqual(get(r,'leaderHealth').map(x=>[x.uid,x.amount]),[[1,1],[2,1]]);
+ if(klass===2){
+  assert.equal(get(r,'leaderDraw').length,1);
+  assert.equal(get(r,'heal')[0].amount,2);
+  assert.equal(s.p[0].echo,'B');
+ }
+}
+console.log('FX: verified all three leader effects, non-damage indicators and non-consuming Bell draw.');

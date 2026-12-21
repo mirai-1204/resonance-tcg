@@ -219,13 +219,30 @@ body.match-open #setup{padding:4px 9px;margin:6px 0;font-size:12px}
  .leader-ability{font-size:10px;min-height:26px}
  .leader-ability-state{font-size:8px}
 }
+.setup-row{display:grid;grid-template-columns:5.4rem minmax(0,1fr);align-items:center;gap:5px 12px;padding:9px 0;border-top:1px solid #4f414c}
+.setup-row h2{margin:0;color:#ead6b7;font-size:13px}
+.setup-options{min-width:0}
+.setup-options [data-starter][aria-pressed="true"]{color:#211811;background:#e5c18a;border-color:#f2d2a2;font-weight:800}
+.setup-options [data-starter][aria-pressed="true"]:hover{color:#211811;background:#f3d19c}
+.setup-row #leaderSetupHint{grid-column:2;font-size:12px;margin:2px 0 0;line-height:1.4}
+.setup-practice{border-top-style:dashed}
+@media(max-width:650px){.setup-row{grid-template-columns:1fr;gap:4px;align-items:start}.setup-row #leaderSetupHint{grid-column:1}.setup-options select{max-width:100%}}
 </style>
 <style id="battle-effects">__FX_CSS__</style>
 <main>
 <header><div class="eyebrow">ECHOES OF THE BELL CITY • __VERSION__</div><h1>残響 TCG</h1><p class="muted">失った仲間の印を、次の一手に。初めてなら「灰の炉」を選んで「CPU対戦」へ。</p></header>
 <details class="panel" id="setup" open><summary>対戦設定・練習問題</summary>
-<div class="bar"><button data-starter="灰の炉">灰の炉｜アグロ</button><button data-starter="月の鐘楼">月の鐘楼｜ミッドレンジ</button><button data-starter="葬鐘の回廊">葬鐘の回廊｜コントロール</button><label>CPUのデッキ <select id="opponent"><option value="月の鐘楼">月の鐘楼｜ミッドレンジ</option><option value="灰の炉">灰の炉｜アグロ</option><option value="葬鐘の回廊">葬鐘の回廊｜コントロール</option></select></label><label>手番 <select id="first"><option value="0">先攻</option><option value="1">後攻</option></select></label><label>外見 <select id="leaderSkin"><option value="auto">クラスの外見</option><option value="0">灰炉の守り手</option><option value="1">月鐘の守り手</option><option value="2">葬鐘の守り手</option></select></label><button id="local" hidden>同じ端末で2人対戦（検証用）</button><button id="challenge">課題A｜火の使いどころ</button><button id="challengeSpend">課題B｜火をつなぐ一手</button><button id="challengeReclaim">課題C｜体力1から5へ</button></div>
-<div class="bar leader-setup"><label>自分のリーダー <select id="playerLeader"><option value="0">アグロ</option><option value="1">ミッドレンジ</option><option value="2">コントロール</option></select></label><label>CPUのリーダー <select id="cpuLeader"><option value="auto">デッキに合わせる</option><option value="0">アグロ</option><option value="1">ミッドレンジ</option><option value="2">コントロール</option></select></label><button class="primary" id="start">CPU対戦</button><p id="leaderSetupHint" class="muted" role="status"></p></div>
+<div class="setup-row">
+ <h2>デッキ</h2><div class="bar setup-options"><button data-starter="灰の炉">灰の炉｜アグロ</button><button data-starter="月の鐘楼">月の鐘楼｜ミッドレンジ</button><button data-starter="葬鐘の回廊">葬鐘の回廊｜コントロール</button><label>CPUのデッキ <select id="opponent"><option value="月の鐘楼">月の鐘楼｜ミッドレンジ</option><option value="灰の炉">灰の炉｜アグロ</option><option value="葬鐘の回廊">葬鐘の回廊｜コントロール</option></select></label></div>
+</div>
+<div class="setup-row">
+ <h2>リーダー</h2><div class="bar setup-options"><label>自分のリーダー <select id="playerLeader"><option value="0">アグロ</option><option value="1">ミッドレンジ</option><option value="2">コントロール</option></select></label><label>CPUのリーダー <select id="cpuLeader"><option value="auto">デッキに合わせる</option><option value="0">アグロ</option><option value="1">ミッドレンジ</option><option value="2">コントロール</option></select></label></div>
+ <p id="leaderSetupHint" class="muted" role="status"></p>
+</div>
+<div class="setup-row match-setup">
+ <h2>対戦</h2><div class="bar setup-options"><label>手番 <select id="first"><option value="0">先攻</option><option value="1">後攻</option></select></label><label>外見 <select id="leaderSkin"><option value="auto">クラスの外見</option><option value="0">灰炉の守り手</option><option value="1">月鐘の守り手</option><option value="2">葬鐘の守り手</option></select></label><button class="primary" id="start">CPU対戦</button><button id="local" hidden>同じ端末で2人対戦（検証用）</button></div>
+</div>
+<div class="setup-row setup-practice"><h2>練習</h2><div class="bar setup-options"><button id="challenge">課題A｜火の使いどころ</button><button id="challengeSpend">課題B｜火をつなぐ一手</button><button id="challengeReclaim">課題C｜体力1から5へ</button></div></div>
 <details id="builder"><summary id="deckcount">デッキ編集</summary><p class="muted">全20種から20枚。同名2枚まで。どのデッキの札も混ぜて使えます。スターターは下の選択欄で選んだ側に読み込みます。</p><div class="bar"><label>編集するデッキ <select id="editor"><option value="0">P1｜CPU戦の自分</option><option value="1" hidden>P2｜検証用</option></select></label></div><div class="bar"><label>デッキコード <input id="deckCode" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="R1-…"></label><button id="makeCode">コードを表示</button><button id="loadCode">編集中のデッキに読み込む</button></div><p id="shareStatus" role="status" class="muted">コードに含まれるのはカードの種類と枚数だけです。</p><div id="deck"></div></details>
 </details>
 <section id="handoff" class="panel" hidden><h2 id="handoffWho" role="status"></h2><p>前の人の手札は表示していません。端末を受け取った人だけ次へ。</p><button id="handoffGo" class="primary">自分の画面を開く</button></section><section id="opening" class="panel" hidden><h2 id="openingWho">初手交換</h2><p>戻したい札を0〜2枚選んでください。戻した札も山札に混ぜるので、同じカードを引く場合があります。</p><div class="cards" id="initialHand"></div><button class="primary" id="keep">この初手で始める</button></section><section id="game" hidden>

@@ -11,9 +11,11 @@ const FX=(()=>{
  const plain={kind:'charge',color:'#ffdd8a',note:65};
  const fire={kind:'fire',color:'#ff8e43',note:75};
  const bell={kind:'bell',color:'#afe8ff',note:83};
+ const leaderThemes=[fire,{kind:'guard',color:'#b2d8ff',note:64},{kind:'heal',color:'#cbd9a6',note:82}];
  const style=id=>themes[id]||plain;
  const rules=()=>typeof C!=='undefined'?C:typeof require==='function'?require('./engine').C:[];
  const freeze=s=>({cur:s.cur,p:s.p.map(p=>({hp:p.hp,echo:p.echo,hand:[...p.hand],
+  leaderClass:p.leaderClass,leaderUsed:p.leaderUsed,rushHand:p.rushHand,
   board:p.board.map(u=>({id:u.id,uid:u.uid,hp:u.hp,buff:u.buff||0}))}))});
  const key=(i,u)=>i+':'+u;
  const unit=(s,i,uid)=>s.p[i].board.find(x=>x.uid===uid);
@@ -56,6 +58,16 @@ const FX=(()=>{
     if(a.e==='F'&&a.et>=0)add(j,a.et,1);
     phase=Math.max(phase,90);
    }
+  }else if(a.k==='leader'){
+   if(p.leaderUsed||!scene.p[i].leaderUsed)return result;
+   result.theme=leaderThemes[p.leaderClass]||plain;
+   event('leader',i,-1);
+   if(p.leaderClass===0&&scene.p[i].rushHand===a.h)event('leaderRush',i,-2,{hand:a.h,delay:45});
+   if(p.leaderClass===1)for(const u of p.board){
+    const v=unit(scene,i,u.uid);if(v?.hp>u.hp)event('leaderHealth',i,u.uid,{amount:v.hp-u.hp,delay:45});
+   }
+   if(p.leaderClass===2&&scene.p[i].hand.length>p.hand.length)event('leaderDraw',i,-2,{delay:60});
+   phase=65;
   }else if(a.k==='coin'){event('coin',i,-1);return result;}else return result;
   for(const n of [j,i]){
    const hp=before.p[n].hp-scene.p[n].hp;
@@ -203,6 +215,16 @@ const FX=(()=>{
     spawn('fx-mark',g.marks.get(ev.fromMark)||after.marks.get(ev.fromMark),270,flavor,d);
     const mark=g.marks.get(ev.fromMark);
     if(!quick&&mark&&pos&&ev.flavor==='F')travel(spawn('fx-projectile fx-projectile-fire',mark,170,flavor,25),mark,pos);
+   }else if(ev.kind==='leader'){
+    spawn('fx-ring fx-resonate',pos,365,theme);spawn('fx-mark',pos,290,theme);
+   }else if(ev.kind==='leaderRush'){
+    const targetCard=viewer===i?(after.hand.get(ev.hand)||g.hand.get(ev.hand)):null;
+    spawn('fx-ring',targetCard||pos,395,theme,d);
+    if(targetCard)textEffect('buff',targetCard,theme,d,'速攻');
+   }else if(ev.kind==='leaderHealth'){
+    spawn('fx-ring',pos,340,theme,d);textEffect('buff',pos,theme,d,'体力+'+ev.amount);
+   }else if(ev.kind==='leaderDraw'){
+    textEffect('buff',pos,theme,d,'1枚ドロー');
    }else if(ev.kind==='coin'){spawn('fx-ring',pos,350,theme);}
   }
  }
